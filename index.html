@@ -1,43 +1,133 @@
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mur des idées</title>
-<style>
-body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; background: #f6f7fb; color: #222; }
-form { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
-input { padding: .6rem; border: 1px solid #ccc; border-radius: 8px; font-size: 1rem; }
-#texte { flex: 1 1 300px; }
-button { padding: .6rem 1rem; border: 0; border-radius: 8px; background: #3b5bdb; color: #fff; font-size: 1rem; cursor: pointer; }
-.idee { background: #fff; border-radius: 10px; padding: .8rem 1rem; margin: .5rem 0; display: flex; justify-content: space-between; align-items: center; gap: 1rem; box-shadow: 0 1px 3px #0002; }
-.auteur { color: #888; font-size: .85rem; margin-top: .2rem; }
-.vote { background: #edf2ff; color: #3b5bdb; white-space: nowrap; }
-#statut { color: #888; font-size: .85rem; }
-</style>
-</head>
-<body>
-<h1>💡 Mur des idées</h1>
-<p>Proposez une idée et votez pour les meilleures. Tout s'affiche en direct chez tout le monde.</p>
-
-<form id="form">
-<input id="texte" placeholder="Votre idée…" minlength="3" maxlength="200" required>
-<input id="auteur" placeholder="Prénom (facultatif)" maxlength="40">
-<button>Publier</button>
-</form>
-
-<p id="statut">Connexion…</p>
-<div id="liste"></div>
 
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'
 
-// ⬇️ À remplacer par les valeurs de VOTRE projet Supabase
 const SUPABASE_URL = 'https://ykqixmsinhpazectarir.supabase.co'
-const SUPABASE_KEY = 'sb_publishable_6e0tk4URGYYHDlocCNlkcQ_Am8Lr07O' // clé PUBLISHABLE uniquement, jamais la clé secrète
+const SUPABASE_KEY = 'sb_publishable_6e0tk4URGYYHDlocCNlkcQ_Am8Lr07O'
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY)
+
 const liste = document.getElementById('liste')
 const statut = document.getElementById('statut')
+const formulaire = document.getElementById('form')
+const champTexte = document.getElementById('texte')
+const champAuteur = document.getElementById('auteur')
 
-// Lir
+// Afficher les idées enregistrées
+async function chargerIdees() {
+  statut.textContent = 'Chargement des idées...'
+
+  const { data, error } = await supabase
+    .from('idees')
+    .select('id, texte, auteur, votes, created_at')
+    .order('created_at', { ascending: false })
+
+  if (error) {
+    statut.textContent = 'Erreur : ' + error.message
+    console.error(error)
+    return
+  }
+
+  liste.innerHTML = ''
+
+  if (!data || data.length === 0) {
+    liste.textContent = 'Aucune idée pour le moment. Soyez le premier à proposer une idée !'
+  }
+
+  data.forEach(idee => {
+    const bloc = document.createElement('div')
+    bloc.className = 'idee'
+
+    const contenu = document.createElement('div')
+
+    const texte = document.createElement('strong')
+    texte.textContent = idee.texte || ''
+
+    const auteur = document.createElement('div')
+    auteur.className = 'auteur'
+    auteur.textContent = 'Proposé par : ' + (idee.auteur || 'Anonyme')
+
+    contenu.appendChild(texte)
+    contenu.appendChild(auteur)
+
+    const boutonVote = document.createElement('button')
+    boutonVote.className = 'vote'
+    boutonVote.textContent = '👍 ' + (idee.votes || 0)
+
+    boutonVote.addEventListener('click', async () => {
+      const nouveauNombre = (idee.votes || 0) + 1
+
+      const { error } = await supabase
+        .from('idees')
+        .update({ votes: nouveauNombre })
+        .eq('id', idee.id)
+
+      if (error) {
+        alert('Erreur lors du vote : ' + error.message)
+      } else {
+        chargerIdees()
+      }
+    })
+
+    bloc.appendChild(contenu)
+    bloc.appendChild(boutonVote)
+    liste.appendChild(bloc)
+  })
+
+  statut.textContent = data.length + ' idée(s) affichée(s). Connexion réussie !'
+}
+
+// Publier une idée
+formulaire.addEventListener('submit', async (event) => {
+  event.preventDefault()
+
+  const texte = champTexte.value.trim()
+  const auteur = champAuteur.value.trim()
+
+  if (texte.length < 3) {
+    alert('Ton idée doit contenir au moins 3 caractères.')
+    return
+  }
+
+  statut.textContent = 'Publication en cours...'
+
+  const { error } = await supabase
+    .from('idees')
+    .insert([{
+      texte: texte,
+      auteur: auteur || 'Anonyme',
+      votes: 0
+    }])
+
+  if (error) {
+    statut.textContent = 'Erreur de publication : ' + error.message
+    console.error(error)
+    return
+  }
+
+  champTexte.value = ''
+  champAuteur.value = ''
+
+  statut.textContent = 'Idée publiée avec succès !'
+  await chargerIdees()
+})
+
+// Chargement initial
+await chargerIdees()
+
+// Actualisation en direct
+supabase
+  .channel('mur-des-idees')
+  .on(
+    'postgres_changes',
+    {
+      event: '*',
+      schema: 'public',
+      table: 'idees'
+    },
+    () => {
+      chargerIdees()
+    }
+  )
+  .subscribe()
+</script>
