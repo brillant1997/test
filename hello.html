@@ -1,322 +1,43 @@
-
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-<meta charset="UTF-8">
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mur des idées</title>
-
 <style>
-* { box-sizing: border-box; }
-
-body {
-  font-family: system-ui, sans-serif;
-  max-width: 700px;
-  margin: 2rem auto;
-  padding: 0 1rem;
-  background: #f6f7fb;
-  color: #222;
-}
-
-h1 { color: #263b80; }
-
-.panel {
-  background: white;
-  padding: 1.3rem;
-  border-radius: 14px;
-  box-shadow: 0 4px 18px #0001;
-}
-
-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .6rem;
-  margin-bottom: 1rem;
-}
-
-input {
-  padding: .7rem;
-  border: 1px solid #ccc;
-  border-radius: 8px;
-  font: inherit;
-}
-
-#texte { flex: 1 1 250px; }
-#auteur { flex: 1 1 150px; }
-
-button {
-  padding: .7rem 1rem;
-  border: 0;
-  border-radius: 8px;
-  background: #3b5bdb;
-  color: white;
-  font: inherit;
-  cursor: pointer;
-}
-
-button:disabled {
-  opacity: .6;
-  cursor: wait;
-}
-
-#statut {
-  color: #687083;
-  font-size: .9rem;
-}
-
-#liste {
-  display: grid;
-  gap: .7rem;
-}
-
-.idee {
-  background: white;
-  border: 1px solid #e5e8f0;
-  border-radius: 10px;
-  padding: 1rem;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-}
-
-.auteur {
-  color: #888;
-  font-size: .85rem;
-  margin-top: .25rem;
-}
-
-.vote {
-  background: #edf2ff;
-  color: #3153c9;
-  white-space: nowrap;
-}
-
-.vide {
-  color: #777;
-  text-align: center;
-  padding: 1rem;
-}
-
-@media(max-width:520px) {
-  #auteur, form button { flex: 1 1 100%; }
-}
+body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; background: #f6f7fb; color: #222; }
+form { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+input { padding: .6rem; border: 1px solid #ccc; border-radius: 8px; font-size: 1rem; }
+#texte { flex: 1 1 300px; }
+button { padding: .6rem 1rem; border: 0; border-radius: 8px; background: #3b5bdb; color: #fff; font-size: 1rem; cursor: pointer; }
+.idee { background: #fff; border-radius: 10px; padding: .8rem 1rem; margin: .5rem 0; display: flex; justify-content: space-between; align-items: center; gap: 1rem; box-shadow: 0 1px 3px #0002; }
+.auteur { color: #888; font-size: .85rem; margin-top: .2rem; }
+.vote { background: #edf2ff; color: #3b5bdb; white-space: nowrap; }
+#statut { color: #888; font-size: .85rem; }
 </style>
 </head>
-
 <body>
-
 <h1>💡 Mur des idées</h1>
-
-<p>
-Proposez une idée et votez pour vos préférées.
-Les changements peuvent apparaître en direct chez tout le monde.
-</p>
-
-<main class="panel">
+<p>Proposez une idée et votez pour les meilleures. Tout s'affiche en direct chez tout le monde.</p>
 
 <form id="form">
-  <input id="texte"
-         placeholder="Votre idée…"
-         minlength="3"
-         maxlength="200"
-         required>
-
-  <input id="auteur"
-         placeholder="Prénom (facultatif)"
-         maxlength="40">
-
-  <button id="publier" type="submit">Publier</button>
+<input id="texte" placeholder="Votre idée…" minlength="3" maxlength="200" required>
+<input id="auteur" placeholder="Prénom (facultatif)" maxlength="40">
+<button>Publier</button>
 </form>
 
-<p id="statut">Connexion à Supabase…</p>
-
+<p id="statut">Connexion…</p>
 <div id="liste"></div>
 
-</main>
-
 <script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'
 
-import { createClient }
-from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+// ⬇️ À remplacer par les valeurs de VOTRE projet Supabase
+const SUPABASE_URL = 'https://ykqixmsinhpazectarir.supabase.co/'
+const SUPABASE_KEY = 'sb_publishable_6e0tk4URGYYHDlocCNlkcQ_Am8Lr07O' // clé PUBLISHABLE uniquement, jamais la clé secrète
 
-// CONFIGURATION SUPABASE
-const SUPABASE_URL = "https://ykqixmsinhpazectarir.supabase.co";
-const SUPABASE_KEY = "REMPLACE_PAR_TA_CLE_PUBLISHABLE";
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY)
+const liste = document.getElementById('liste')
+const statut = document.getElementById('statut')
 
-const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
-
-const TABLE = "idees";
-
-const form = document.getElementById("form");
-const texteInput = document.getElementById("texte");
-const auteurInput = document.getElementById("auteur");
-const publierButton = document.getElementById("publier");
-const liste = document.getElementById("liste");
-const statut = document.getElementById("statut");
-
-function afficherStatut(message) {
-  statut.textContent = message;
-}
-
-// AFFICHER LES IDEES
-function afficherIdees(idees) {
-
-  liste.replaceChildren();
-
-  if (idees.length === 0) {
-    const vide = document.createElement("p");
-    vide.className = "vide";
-    vide.textContent = "Aucune idée pour le moment.";
-    liste.append(vide);
-    return;
-  }
-
-  idees.forEach(idee => {
-
-    const carte = document.createElement("article");
-    carte.className = "idee";
-
-    const contenu = document.createElement("div");
-
-    const texte = document.createElement("strong");
-    texte.textContent = idee.texte;
-
-    const auteur = document.createElement("div");
-    auteur.className = "auteur";
-    auteur.textContent = idee.auteur
-      ? "Proposé par " + idee.auteur
-      : "Auteur anonyme";
-
-    contenu.append(texte, auteur);
-
-    const boutonVote = document.createElement("button");
-    boutonVote.className = "vote";
-    boutonVote.textContent = "👍 " + (idee.votes ?? 0);
-
-    boutonVote.addEventListener("click", () => voter(idee.id));
-
-    carte.append(contenu, boutonVote);
-    liste.append(carte);
-
-  });
-}
-
-// CHARGER LES IDEES DEPUIS SUPABASE
-async function chargerIdees() {
-
-  const { data, error } = await supabase
-    .from(TABLE)
-    .select("id, texte, auteur, votes, created_at")
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    console.error(error);
-    afficherStatut("Erreur de chargement : vérifie Supabase.");
-    return;
-  }
-
-  afficherIdees(data);
-  afficherStatut("Connexion réussie !");
-}
-
-// PUBLIER UNE IDEE
-form.addEventListener("submit", async (event) => {
-
-  event.preventDefault();
-
-  const texte = texteInput.value.trim();
-  const auteur = auteurInput.value.trim();
-
-  if (texte.length < 3) {
-    afficherStatut("Ton idée doit contenir au moins 3 caractères.");
-    return;
-  }
-
-  publierButton.disabled = true;
-  afficherStatut("Publication en cours…");
-
-  const { error } = await supabase
-    .from(TABLE)
-    .insert({
-      texte: texte,
-      auteur: auteur || null,
-      votes: 0
-    });
-
-  publierButton.disabled = false;
-
-  if (error) {
-    console.error(error);
-    afficherStatut("Erreur lors de la publication.");
-    return;
-  }
-
-  form.reset();
-  afficherStatut("Idée publiée avec succès !");
-
-  await chargerIdees();
-
-});
-
-// VOTER POUR UNE IDEE
-async function voter(id) {
-
-  const { data, error: lectureErreur } = await supabase
-    .from(TABLE)
-    .select("votes")
-    .eq("id", id)
-    .single();
-
-  if (lectureErreur) {
-    console.error(lectureErreur);
-    afficherStatut("Impossible de lire les votes.");
-    return;
-  }
-
-  const { error } = await supabase
-    .from(TABLE)
-    .update({ votes: (data.votes ?? 0) + 1 })
-    .eq("id", id);
-
-  if (error) {
-    console.error(error);
-    afficherStatut("Erreur lors du vote.");
-    return;
-  }
-
-  await chargerIdees();
-
-}
-
-// ACTUALISATION EN TEMPS REEL
-async function demarrer() {
-
-  if (SUPABASE_KEY === "sb_publishable_6e0tk4URGYYHDlocCNlkcQ_Am8Lr07O") {
-    afficherStatut("Ajoute ta clé Publishable Supabase dans le code.");
-    return;
-  }
-
-  await chargerIdees();
-
-  supabase
-    .channel("mur-des-idees")
-    .on(
-      "postgres_changes",
-      {
-        event: "*",
-        schema: "public",
-        table: TABLE
-      },
-      () => chargerIdees()
-    )
-    .subscribe();
-
-}
-
-demarrer();
-
-</script>
-
-</body>
-</html>
+// Lir
